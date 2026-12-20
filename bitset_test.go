@@ -16,6 +16,7 @@ import (
 	"math/bits"
 	"math/rand"
 	"reflect"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -3571,6 +3572,124 @@ func TestReadFromTruncatedStream(t *testing.T) {
 
 	if b.Len() != 0 || len(b.set) != 0 {
 		t.Errorf("expected the BitSet to be reset after a read failure, got length %d", b.Len())
+	}
+}
+
+func TestReadFromPartialPayloadIsConsumed(t *testing.T) {
+	// Header for 128 words, but only 10 payload bytes. Those bytes
+	// are consumed, and the backing array for 128 words is not allocated.
+	var buf bytes.Buffer
+	if err := binary.Write(&buf, binaryOrder, uint64(64*128)); err != nil {
+		t.Fatal(err)
+	}
+	buf.Write(make([]byte, 10))
+
+	b := New(10)
+	b.Set(1)
+	_, err := b.ReadFrom(&buf)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("expected io.ErrUnexpectedEOF, got %v", err)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("left %d bytes unread", buf.Len())
+	}
+	if b.Len() != 0 || b.Count() != 0 {
+		t.Errorf("expected an empty BitSet, got length %d count %d", b.Len(), b.Count())
+	}
+}
+
+func TestAllocWordsOutOfRange(t *testing.T) {
+	// Larger than any port's maxAlloc, so make panics and allocWords
+	// must turn that into an error. This is the ios/arm64 backstop;
+	// on amd64 ReadFrom rejects these lengths before calling make.
+	n := int(uint(1) << (bits.UintSize - 2))
+	s, err := allocWords(n)
+	if err != errLengthOutOfRange || s != nil {
+		t.Fatalf("allocWords(%d) = len %d, %v", n, len(s), err)
+	}
+}
+
+func TestReadFromOversizedLength(t *testing.T) {
+	// These lengths fit in a uint64 and, on 64-bit platforms, in a uint.
+	// wordsNeeded then asks make for a slice past the runtime maxAlloc,
+	// which panics ("makeslice: len out of range") before any payload
+	// is read. ReadFrom must return an error and leave the receiver
+	// unchanged. UnmarshalBinary uses the same path.
+	for _, length := range []uint64{uint64(1) << 62, uint64(1) << 60} {
+		t.Run(fmt.Sprintf("%d", length), func(t *testing.T) {
+			var raw bytes.Buffer
+			if err := binary.Write(&raw, binaryOrder, length); err != nil {
+				t.Fatal(err)
+			}
+			payload := append([]byte(nil), raw.Bytes()...)
+
+			check := func(name string, err error, b *BitSet) {
+				t.Helper()
+				if err == nil {
+					t.Fatalf("%s: expected an error", name)
+				}
+				if bits.UintSize == 64 && err != errLengthOutOfRange {
+					t.Errorf("%s: expected length out of range, got %v", name, err)
+				}
+				if b.Len() != 10 || !b.Test(3) {
+					t.Errorf("%s: BitSet was modified (len %d)", name, b.Len())
+				}
+			}
+
+			b := New(10)
+			b.Set(3)
+			n, err := b.ReadFrom(bytes.NewReader(payload))
+			if n != 0 {
+				t.Errorf("ReadFrom reported %d bytes", n)
+			}
+			check("ReadFrom", err, b)
+
+			// A reader that does not report its length must take the
+			// same path. Hiding Len is what used to reach make.
+			bare := struct{ io.Reader }{bytes.NewReader(payload)}
+			b2 := New(10)
+			b2.Set(3)
+			_, err = b2.ReadFrom(bare)
+			check("bare reader", err, b2)
+
+			u := New(10)
+			u.Set(3)
+			err = u.UnmarshalBinary(payload)
+			check("UnmarshalBinary", err, u)
+		})
+	}
+}
+
+func TestReadFromShortReaderDoesNotAllocatePayload(t *testing.T) {
+	// 1<<26 bits is 8 MiB of words. The header is the only bytes in
+	// the reader, so ReadFrom must not allocate that slice.
+	const bitLen = uint64(1) << 26
+	var hdr bytes.Buffer
+	if err := binary.Write(&hdr, binaryOrder, bitLen); err != nil {
+		t.Fatal(err)
+	}
+	payload := append([]byte(nil), hdr.Bytes()...)
+
+	b := New(10)
+	b.Set(1)
+
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	n, err := b.ReadFrom(bytes.NewReader(payload))
+	runtime.ReadMemStats(&after)
+
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("expected io.ErrUnexpectedEOF, got %v", err)
+	}
+	if n != 0 {
+		t.Errorf("expected 0 bytes reported, got %d", n)
+	}
+	if b.Len() != 0 || b.Count() != 0 {
+		t.Errorf("expected an empty BitSet, got length %d count %d", b.Len(), b.Count())
+	}
+	if grew := after.TotalAlloc - before.TotalAlloc; grew > 1<<20 {
+		t.Errorf("allocated %d bytes for an 8-byte header", grew)
 	}
 }
 
