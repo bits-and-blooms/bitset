@@ -1839,7 +1839,7 @@ func (b *BitSet) DepositTo(mask *BitSet, dst *BitSet) {
 	panicIfNull(mask)
 	panicIfNull(dst)
 
-	if len(dst.set) == 0 || len(mask.set) == 0 || len(b.set) == 0 {
+	if dst.length == 0 || len(mask.set) == 0 || len(b.set) == 0 {
 		return
 	}
 
@@ -1849,10 +1849,19 @@ func (b *BitSet) DepositTo(mask *BitSet, dst *BitSet) {
 		length = len(dst.set)
 	}
 
-	// Process each word
+	// FromWithLength may include padding words beyond the destination length.
+	last := int((dst.length - 1) >> log2WordSize)
+	if length > last+1 {
+		length = last + 1
+	}
 	for i := 0; i < length; i++ {
-		if mask.set[i] == 0 {
+		m := mask.set[i]
+		if m == 0 {
 			continue // Skip words with no bits to deposit
+		}
+
+		if i == last && !dst.isLenExactMultiple() {
+			m &= allBits >> (wordSize - wordsIndex(dst.length))
 		}
 
 		// Calculate source word index
@@ -1873,7 +1882,7 @@ func (b *BitSet) DepositTo(mask *BitSet, dst *BitSet) {
 		}
 
 		// Deposit bits according to mask
-		dst.set[i] = (dst.set[i] &^ mask.set[i]) | pdep(sourceBits, mask.set[i])
+		dst.set[i] = (dst.set[i] &^ m) | pdep(sourceBits, m)
 		inPos += uint(bits.OnesCount64(mask.set[i]))
 	}
 }
