@@ -543,6 +543,24 @@ func BenchmarkFlorianUekermannMidStrongDensityIterateManyComp(b *testing.B) {
 	}
 }
 
+func BenchmarkMarshalJSON(b *testing.B) {
+	for _, size := range []uint{1002, 65536, 262144} {
+		b.Run(fmt.Sprintf("bits=%d", size), func(b *testing.B) {
+			s := New(size)
+			for i := uint(0); i < size; i += 97 {
+				s.Set(i)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := s.MarshalJSON(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkBitsetReadWrite(b *testing.B) {
 	s := New(100000)
 	for i := 0; i < 100000; i += 100 {
