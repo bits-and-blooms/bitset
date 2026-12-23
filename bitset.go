@@ -1880,7 +1880,7 @@ func (b *BitSet) DepositTo(mask *BitSet, dst *BitSet) {
 
 //go:generate go run cmd/pextgen/main.go -pkg=bitset
 
-func pext(w, m uint64) (result uint64) {
+func pextGo(w, m uint64) (result uint64) {
 	var outPos uint
 
 	// Process byte by byte
@@ -1899,7 +1899,7 @@ func pext(w, m uint64) (result uint64) {
 	return result
 }
 
-func pdep(w, m uint64) (result uint64) {
+func pdepGo(w, m uint64) (result uint64) {
 	var inPos uint
 
 	// Process byte by byte
