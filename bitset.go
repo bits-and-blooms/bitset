@@ -1518,14 +1518,38 @@ func (b *BitSet) UnmarshalBinary(data []byte) error {
 
 // MarshalJSON marshals a BitSet as a JSON structure
 func (b BitSet) MarshalJSON() ([]byte, error) {
-	buffer := bytes.NewBuffer(make([]byte, 0, b.BinaryStorageSize()))
-	_, err := b.WriteTo(buffer)
-	if err != nil {
-		return nil, err
+	// Neither supported base64 alphabet needs JSON escaping.
+	out := make([]byte, base64Encoding.EncodedLen(b.BinaryStorageSize())+2)
+	out[0], out[len(out)-1] = '"', '"'
+	dst := out[1 : len(out)-1]
+
+	// Full chunks must contain a multiple of three bytes so only the
+	// final chunk can have base64 padding.
+	var buf [48 * wordBytes]byte
+	n := 0
+	// Use concrete byte orders to keep buf on the stack.
+	little := binaryOrder == binary.LittleEndian
+	put := func(x uint64) {
+		if little {
+			binary.LittleEndian.PutUint64(buf[n:], x)
+		} else {
+			binary.BigEndian.PutUint64(buf[n:], x)
+		}
+		n += wordBytes
+		if n == len(buf) {
+			base64Encoding.Encode(dst, buf[:])
+			dst = dst[base64Encoding.EncodedLen(n):]
+			n = 0
+		}
 	}
 
-	// URLEncode all bytes
-	return json.Marshal(base64Encoding.EncodeToString(buffer.Bytes()))
+	// Match WriteTo: length followed by just the logical words.
+	put(uint64(b.length))
+	for _, word := range b.set[:b.wordCount()] {
+		put(word)
+	}
+	base64Encoding.Encode(dst, buf[:n])
+	return out, nil
 }
 
 // UnmarshalJSON unmarshals a BitSet from JSON created using MarshalJSON
