@@ -990,7 +990,7 @@ func (b *BitSet) DifferenceCardinality(compare *BitSet) uint {
 	if l > 0 {
 		cnt += popcntMaskSlice(b.set[:l], compare.set[:l])
 	}
-	cnt += popcntSlice(b.set[l:])
+	cnt += popcntSlice(b.set[l:b.wordCount()])
 	return uint(cnt)
 }
 
@@ -1048,7 +1048,8 @@ func (b *BitSet) IntersectionCardinality(compare *BitSet) uint {
 		return 0
 	}
 	b, compare = sortByLength(b, compare)
-	cnt := popcntAndSlice(b.set, compare.set)
+	l := b.wordCount()
+	cnt := popcntAndSlice(b.set[:l], compare.set[:l])
 	return uint(cnt)
 }
 
@@ -1103,12 +1104,13 @@ func (b *BitSet) UnionCardinality(compare *BitSet) uint {
 	panicIfNull(b)
 	panicIfNull(compare)
 	b, compare = sortByLength(b, compare)
+	l, m := b.wordCount(), compare.wordCount()
 	cnt := uint64(0)
-	if len(b.set) > 0 {
-		cnt += popcntOrSlice(b.set, compare.set)
+	if l > 0 {
+		cnt += popcntOrSlice(b.set[:l], compare.set[:l])
 	}
-	if len(compare.set) > len(b.set) {
-		cnt += popcntSlice(compare.set[len(b.set):])
+	if m > l {
+		cnt += popcntSlice(compare.set[l:m])
 	}
 	return uint(cnt)
 }
@@ -1135,10 +1137,8 @@ func (b *BitSet) InPlaceUnion(compare *BitSet) {
 			data[i] |= cmpData[i]
 		}
 	}
-	if len(compare.set) > l {
-		for i := l; i < len(compare.set); i++ {
-			b.set[i] = compare.set[i]
-		}
+	for i := l; i < compare.wordCount(); i++ {
+		b.set[i] = compare.set[i]
 	}
 }
 
@@ -1161,12 +1161,13 @@ func (b *BitSet) SymmetricDifferenceCardinality(compare *BitSet) uint {
 	panicIfNull(b)
 	panicIfNull(compare)
 	b, compare = sortByLength(b, compare)
+	l, m := b.wordCount(), compare.wordCount()
 	cnt := uint64(0)
-	if len(b.set) > 0 {
-		cnt += popcntXorSlice(b.set, compare.set)
+	if l > 0 {
+		cnt += popcntXorSlice(b.set[:l], compare.set[:l])
 	}
-	if len(compare.set) > len(b.set) {
-		cnt += popcntSlice(compare.set[len(b.set):])
+	if m > l {
+		cnt += popcntSlice(compare.set[l:m])
 	}
 	return uint(cnt)
 }
@@ -1192,10 +1193,8 @@ func (b *BitSet) InPlaceSymmetricDifference(compare *BitSet) {
 			data[i] ^= cmpData[i]
 		}
 	}
-	if len(compare.set) > l {
-		for i := l; i < len(compare.set); i++ {
-			b.set[i] = compare.set[i]
-		}
+	for i := l; i < compare.wordCount(); i++ {
+		b.set[i] = compare.set[i]
 	}
 }
 

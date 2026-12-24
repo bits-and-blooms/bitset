@@ -69,3 +69,72 @@ func TestSymmetricDifferenceWithPaddedWords(t *testing.T) {
 		t.Fatalf("SymmetricDifference = %s, want bits 2 and 15 only", got)
 	}
 }
+
+func TestCardinalitiesWithPaddedWords(t *testing.T) {
+	newPadded := func() *BitSet {
+		return FromWithLength(10, []uint64{0b0000000101, 0xffffffffffffffff, 0xffffffffffffffff})
+	}
+	newCompare := func() *BitSet {
+		var compare BitSet
+		return compare.Set(0).Set(1).Set(70)
+	}
+
+	tests := []struct {
+		name string
+		got  func(a, b *BitSet) uint
+		want func(a, b *BitSet) uint
+	}{
+		{"DifferenceCardinality",
+			func(a, b *BitSet) uint { return a.DifferenceCardinality(b) },
+			func(a, b *BitSet) uint { return a.Difference(b).Count() }},
+		{"IntersectionCardinality",
+			func(a, b *BitSet) uint { return a.IntersectionCardinality(b) },
+			func(a, b *BitSet) uint { return a.Intersection(b).Count() }},
+		{"UnionCardinality",
+			func(a, b *BitSet) uint { return a.UnionCardinality(b) },
+			func(a, b *BitSet) uint { return a.Union(b).Count() }},
+		{"SymmetricDifferenceCardinality",
+			func(a, b *BitSet) uint { return a.SymmetricDifferenceCardinality(b) },
+			func(a, b *BitSet) uint { return a.SymmetricDifference(b).Count() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, want := tt.got(newPadded(), newCompare()), tt.want(newPadded(), newCompare()); got != want {
+				t.Errorf("padded receiver: got %d, want %d", got, want)
+			}
+			if got, want := tt.got(newCompare(), newPadded()), tt.want(newCompare(), newPadded()); got != want {
+				t.Errorf("padded argument: got %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestInPlaceUnionWithPaddedWords(t *testing.T) {
+	b := FromWithLength(10, []uint64{0b0000000101, 0xffffffffffffffff, 0xffffffffffffffff})
+	var receiver BitSet
+	receiver.Set(1).Set(70)
+
+	receiver.InPlaceUnion(b)
+
+	if receiver.Len() != 71 {
+		t.Fatalf("InPlaceUnion length = %d, want 71", receiver.Len())
+	}
+	if receiver.Count() != 4 || !receiver.Test(0) || !receiver.Test(1) || !receiver.Test(2) || !receiver.Test(70) {
+		t.Fatalf("InPlaceUnion = %s, want bits 0, 1, 2 and 70", &receiver)
+	}
+}
+
+func TestInPlaceSymmetricDifferenceWithPaddedWords(t *testing.T) {
+	b := FromWithLength(10, []uint64{0b0000000101, 0xffffffffffffffff, 0xffffffffffffffff})
+	var receiver BitSet
+	receiver.Set(0).Set(70)
+
+	receiver.InPlaceSymmetricDifference(b)
+
+	if receiver.Len() != 71 {
+		t.Fatalf("InPlaceSymmetricDifference length = %d, want 71", receiver.Len())
+	}
+	if receiver.Count() != 2 || !receiver.Test(2) || !receiver.Test(70) {
+		t.Fatalf("InPlaceSymmetricDifference = %s, want bits 2 and 70", &receiver)
+	}
+}
