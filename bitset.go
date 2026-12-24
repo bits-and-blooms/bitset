@@ -116,12 +116,15 @@ func From(buf []uint64) *BitSet {
 // the From function.
 // As a user of FromWithLength, you are responsible for ensuring
 // that the length is correct: your slice should have length at
-// least (length+63)/64 in 64-bit words.
+// least (length+63)/64 in 64-bit words. Words beyond that are not
+// part of the BitSet: they are ignored, and Words does not return
+// them. They may be overwritten if the BitSet grows.
 func FromWithLength(length uint, set []uint64) *BitSet {
-	if len(set) < wordsNeeded(length) {
+	n := wordsNeeded(length)
+	if len(set) < n {
 		panic("BitSet.FromWithLength: slice is too short")
 	}
-	return &BitSet{length, set}
+	return &BitSet{length, set[:n]}
 }
 
 // Bytes returns the bitset as array of 64-bit words, giving direct access to the internal representation.
