@@ -3,22 +3,15 @@
 
 #include "textflag.h"
 
-// func hasBMI2() bool
-TEXT ·hasBMI2(SB), NOSPLIT, $0-1
-	XORL AX, AX
-	CPUID
-	CMPL AX, $7
-	JB unsupported
-	MOVL $7, AX
+// func cpuid(leaf uint32) (a, b, c, d uint32)
+TEXT ·cpuid(SB), NOSPLIT, $0-24
+	MOVL leaf+0(FP), AX
 	XORL CX, CX
 	CPUID
-	// CPUID leaf 7, subleaf 0, EBX bit 8.
-	SHRL $8, BX
-	ANDL $1, BX
-	MOVB BL, ret+0(FP)
-	RET
-unsupported:
-	MOVB $0, ret+0(FP)
+	MOVL AX, a+8(FP)
+	MOVL BX, b+12(FP)
+	MOVL CX, c+16(FP)
+	MOVL DX, d+20(FP)
 	RET
 
 // func pextBMI2(w, m uint64) uint64
