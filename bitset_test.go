@@ -3820,6 +3820,21 @@ func TestDepositToEdgeCases(t *testing.T) {
 	}
 }
 
+func TestDepositToPartialWord(t *testing.T) {
+	mask := New(129).Set(64).Set(65).Set(128)
+	for _, dst := range []*BitSet{New(65), FromWithLength(65, make([]uint64, 3))} {
+		dst.Set(1)
+		New(3).SetAll().DepositTo(mask, dst)
+
+		if !dst.Equal(New(65).Set(1).Set(64)) {
+			t.Errorf("expected only bits 1 and 64, got %v", dst)
+		}
+		if i, ok := dst.NextSet(65); ok {
+			t.Errorf("found bit %d past the destination length", i)
+		}
+	}
+}
+
 func TestDepositToShortSource(t *testing.T) {
 	// The mask requires 65 source bits but the source has a single word,
 	// so the deposit must stop after the first word.
