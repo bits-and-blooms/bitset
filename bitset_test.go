@@ -1741,6 +1741,36 @@ func copyBinary(t *testing.T, from encoding.BinaryMarshaler, to encoding.BinaryU
 	}
 }
 
+func TestMarshalJSONEncoding(t *testing.T) {
+	order, encoding := binaryOrder, base64Encoding
+	defer func() { binaryOrder, base64Encoding = order, encoding }()
+
+	for _, binaryOrder = range []binary.ByteOrder{binary.BigEndian, binary.LittleEndian} {
+		for _, base64Encoding = range []*base64.Encoding{base64.URLEncoding, base64.StdEncoding} {
+			// Include the length word when straddling a 48-word chunk boundary.
+			for _, n := range []uint{0, 1, 46 * 64, 47 * 64, 47*64 + 1, 65535} {
+				words := make([]uint64, wordsNeeded(n)+1)
+				for i := range words {
+					words[i] = allBits - uint64(i)
+				}
+				b := FromWithLength(n, words)
+				data, err := b.MarshalBinary()
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, err := json.Marshal(base64Encoding.EncodeToString(data))
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := b.MarshalJSON()
+				if err != nil || !bytes.Equal(got, want) {
+					t.Errorf("MarshalJSON differs from encoded binary for length %d, order %v: %v", n, binaryOrder, err)
+				}
+			}
+		}
+	}
+}
+
 func TestMarshalUnmarshalJSON(t *testing.T) {
 	t.Run("value", func(t *testing.T) {
 		a := BitSet{}

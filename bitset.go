@@ -1521,14 +1521,18 @@ func (b *BitSet) UnmarshalBinary(data []byte) error {
 
 // MarshalJSON marshals a BitSet as a JSON structure
 func (b BitSet) MarshalJSON() ([]byte, error) {
-	buffer := bytes.NewBuffer(make([]byte, 0, b.BinaryStorageSize()))
-	_, err := b.WriteTo(buffer)
-	if err != nil {
-		return nil, err
+	// Same layout as WriteTo: length followed by just the logical words.
+	buf := make([]byte, b.BinaryStorageSize())
+	binaryOrder.PutUint64(buf, uint64(b.length))
+	for i, word := range b.set[:b.wordCount()] {
+		binaryOrder.PutUint64(buf[wordBytes*(i+1):], word)
 	}
 
-	// URLEncode all bytes
-	return json.Marshal(base64Encoding.EncodeToString(buffer.Bytes()))
+	// Neither supported base64 alphabet needs JSON escaping.
+	out := make([]byte, base64Encoding.EncodedLen(len(buf))+2)
+	out[0], out[len(out)-1] = '"', '"'
+	base64Encoding.Encode(out[1:], buf)
+	return out, nil
 }
 
 // UnmarshalJSON unmarshals a BitSet from JSON created using MarshalJSON
